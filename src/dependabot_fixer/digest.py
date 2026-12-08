@@ -44,6 +44,15 @@ def build_digest(results: list[dict], notify_when_clean: bool = False) -> tuple[
             + "\nAtive em Settings → Code security → Dependabot alerts."
         )
     sections.append(f"Sem alertas pendentes: {len(clean)} de {len(results)} repositório(s).")
+
+    # Alertas que ficaram com o Dependabot (em repos que o agente pulou ou corrigiu em parte)
+    by_pr = sum(len((r.get("skipped") or {}).get("dependabot_pr", [])) for r in results)
+    recent = sum(len((r.get("skipped") or {}).get("too_recent", [])) for r in results)
+    if by_pr or recent:
+        sections.append(
+            f"Deixados para o Dependabot: {by_pr} alerta(s) com PR dele já aberto, "
+            f"{recent} alerta(s) recentes aguardando ele tentar primeiro."
+        )
     total = sum(estimate_cost(r.get("usage")) or 0 for r in results)
     sections.append(f"Custo estimado do Claude nesta execução: US$ {total:.2f}")
 

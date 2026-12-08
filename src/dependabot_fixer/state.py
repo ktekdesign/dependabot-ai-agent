@@ -20,12 +20,13 @@ class FixerState(TypedDict, total=False):
 
     # Contexto da execução
     alerts: list[dict]
+    skipped: dict  # alertas deixados para o Dependabot: {"dependabot_pr": [...], "too_recent": [...]}
     workdir: str
     branch: str
     base_branch: str
 
     # Resultado
-    # alerts_found | no_alerts | alerts_disabled | pr_already_open | no_changes
+    # alerts_found | no_alerts | left_to_dependabot | alerts_disabled | pr_already_open | no_changes
     # | changes_ready | pr_created | error
     status: str
     error: str

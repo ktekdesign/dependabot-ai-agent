@@ -43,6 +43,8 @@ class Settings:
     repo_affiliation: str
     include_forks: bool
     exclude_repos: list[str]
+    skip_dependabot_prs: bool
+    min_alert_age_hours: float
 
 
 def load_settings() -> Settings:
@@ -68,4 +70,6 @@ def load_settings() -> Settings:
         repo_affiliation=_env("REPO_AFFILIATION", "owner"),
         include_forks=_bool("INCLUDE_FORKS"),
         exclude_repos=[p.strip() for p in (_env("EXCLUDE_REPOS") or "").split(",") if p.strip()],
+        skip_dependabot_prs=_bool("SKIP_DEPENDABOT_PRS", True),
+        min_alert_age_hours=float(_env("MIN_ALERT_AGE_HOURS", "24")),
     )

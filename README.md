@@ -2,6 +2,15 @@
 
 Agente de IA (LangGraph + Claude) que monitora os repositórios da sua conta GitHub, corrige as vulnerabilidades apontadas pelo Dependabot, abre um PR para você aprovar e te avisa por email.
 
+## Por que, se o Dependabot já abre PRs?
+
+O agente **complementa** o Dependabot em vez de concorrer com ele:
+
+- **Dependabot security updates** (gratuito) cuida das atualizações simples.
+- **O agente** cuida do que o Dependabot não resolve: conflitos no grafo de dependências ("cannot update to a non-vulnerable version"), dependências transitivas que precisam de `overrides` e atualizações major que exigem ajustes no código. Ele roda os testes, escala para um modelo mais forte se falhar e explica no PR o que revisar.
+
+Por padrão, o agente **pula alertas que já têm PR do Dependabot aberto** e **espera 24h** desde a criação do alerta, para o Dependabot tentar primeiro (`SKIP_DEPENDABOT_PRS`, `MIN_ALERT_AGE_HOURS`). Para esse fluxo funcionar, ative também *Dependabot security updates* (e, se quiser, *Grouped security updates*) em Settings → Code security.
+
 ## Setup
 
 Requer Python 3.11 ou mais novo.
@@ -52,7 +61,7 @@ O `main.py` lista todos os repositórios da conta do token (ignora arquivados, f
 
 Por repositório:
 
-1. `fetch_alerts`: lê os alertas abertos via API. Se já existe PR do agente aberto, só te lembra por email.
+1. `fetch_alerts`: lê os alertas abertos via API. Se já existe PR do agente aberto, só te lembra por email. Deixa com o Dependabot os alertas que já têm PR dele ou que têm menos de 24h.
 2. `prepare_repo`: clona o repo e cria o branch `ai/dependabot-fix-<data>`.
 3. `fixer` ⇄ `tools`: o Claude lê manifestos, atualiza versões e regenera lockfiles (máx. 40 passos).
 4. `verify`: confere se houve mudança e roda o `TEST_COMMAND`, se configurado.

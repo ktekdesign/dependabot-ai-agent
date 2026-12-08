@@ -10,7 +10,7 @@ from dependabot_fixer.repos import filter_repos
 from dependabot_fixer.usage import estimate_cost
 
 KEEP = ("status", "pr_url", "pr_number", "error", "test_ok", "agent_summary",
-        "usage", "model_name", "escalated")
+        "usage", "model_name", "escalated", "skipped")
 # Com escalada, são até 2 tentativas de 40 passos (fixer + tools) além dos nós fixos.
 RECURSION_LIMIT = 250
 

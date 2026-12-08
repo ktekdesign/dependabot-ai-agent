@@ -13,7 +13,14 @@ from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.prebuilt import ToolNode
 
 from dependabot_fixer import gitops
-from dependabot_fixer.alerts import Alert, alerts_table, parse_alert, select_alerts
+from dependabot_fixer.alerts import (
+    Alert,
+    alerts_table,
+    leave_to_dependabot,
+    parse_alert,
+    select_alerts,
+    skipped_summary,
+)
 from dependabot_fixer.config import load_settings
 from dependabot_fixer.github_client import AlertsUnavailable, GitHub
 from dependabot_fixer.notify import send_email
@@ -56,7 +63,8 @@ def fetch_alerts(state: FixerState) -> dict:
     gh = GitHub(s.github_token)
     repo = state["repo"]
 
-    for pr in gh.open_pulls(repo):
+    pulls = gh.open_pulls(repo)
+    for pr in pulls:
         if pr["head"]["ref"].startswith(BRANCH_PREFIX):
             return {"status": "pr_already_open", "pr_url": pr["html_url"], "pr_number": pr["number"]}
 
@@ -64,10 +72,17 @@ def fetch_alerts(state: FixerState) -> dict:
         raw = gh.open_dependabot_alerts(repo)
     except AlertsUnavailable as e:
         return {"status": "alerts_disabled", "error": str(e)}
-    alerts = select_alerts([parse_alert(a) for a in raw], s.min_severity, s.max_alerts)
+
+    # Severidade e versão corrigida primeiro; o limite MAX_ALERTS vale só para o que sobrar.
+    candidates = select_alerts([parse_alert(a) for a in raw], s.min_severity, max_alerts=10_000)
+    mine, skipped = leave_to_dependabot(
+        candidates, pulls, s.min_alert_age_hours, s.skip_dependabot_prs
+    )
+    alerts = mine[: s.max_alerts]
     if not alerts:
-        return {"status": "no_alerts"}
-    return {"status": "alerts_found", "alerts": [asdict(a) for a in alerts]}
+        status = "left_to_dependabot" if candidates else "no_alerts"
+        return {"status": status, "skipped": skipped}
+    return {"status": "alerts_found", "alerts": [asdict(a) for a in alerts], "skipped": skipped}
 
 
 @guarded
@@ -182,6 +197,8 @@ def open_pr(state: FixerState) -> dict:
         "## Arquivos alterados",
         "\n".join(f"- `{f}`" for f in files),
     ])
+    if left := skipped_summary(state.get("skipped")):
+        body += "\n\n## Deixados para o Dependabot\n\n" + left
     pr = GitHub(s.github_token).create_pull(
         repo, head=branch, base=state["base_branch"], title=title, body=body,
         draft=state.get("test_ok") is False,
@@ -198,7 +215,7 @@ def notify(state: FixerState) -> dict:
         return {"email_error": str(e)}
 
     repo, status = state.get("repo", "?"), state.get("status")
-    if status == "no_alerts" and not s.notify_when_clean:
+    if status in {"no_alerts", "left_to_dependabot"} and not s.notify_when_clean:
         return {}
 
     tag = "[Dependabot AI]"
@@ -230,6 +247,10 @@ def notify(state: FixerState) -> dict:
     elif status == "no_alerts":
         subject = f"{tag} {repo}: nenhum alerta aberto"
         body = "Nenhum alerta do Dependabot com correção disponível. Nada a fazer."
+    elif status == "left_to_dependabot":
+        subject = f"{tag} {repo}: alertas com o Dependabot"
+        body = ("Todos os alertas já estão sendo tratados pelo Dependabot:\n\n"
+                + skipped_summary(state.get("skipped")))
     else:
         subject = f"{tag} Erro ao processar {repo}"
         body = f"A execução falhou:\n\n{state.get('error', 'erro desconhecido')}"
