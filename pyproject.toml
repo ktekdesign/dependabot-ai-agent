@@ -1,0 +1,33 @@
+[project]
+name = "dependabot-ai-agent"
+version = "0.3.0"
+description = "Agente de IA (LangGraph + Claude) que corrige alertas do Dependabot e abre PRs para aprovação"
+requires-python = ">=3.11"
+dependencies = [
+    "langgraph>=1.0",
+    "langchain-anthropic>=1.4.0",  # cache_control na invocação (prompt caching automático)
+    "langchain-core>=1.0",
+    "python-dotenv>=1.0",
+    "httpx>=0.27",
+    "certifi",
+]
+
+[dependency-groups]
+dev = [
+    "langgraph-cli[inmem]>=0.4",
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dependabot_fixer"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 100

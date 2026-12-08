@@ -1,328 +1,125 @@
-# Dependabot AI Agent
+# dependabot-ai-agent
 
-An autonomous, AI-powered security remediation agent for GitHub repositories. It monitors Dependabot alerts, analyzes vulnerabilities, generates structured remediation plans, and provides an isolated execution environment for applying and validating dependency fixes.
+Agente de IA (LangGraph + Claude) que monitora os repositórios da sua conta GitHub, corrige as vulnerabilidades apontadas pelo Dependabot, abre um PR para você aprovar e te avisa por email.
 
-> **Development status:** Active development. Core infrastructure for GitHub alert ingestion, persistence, AI analysis, remediation planning, secure archive extraction, and isolated execution is implemented. End-to-end remediation orchestration and automatic pull request publishing are still under development.
+## Setup
 
-## Overview
-
-Dependabot AI Agent aims to automate the remediation lifecycle of dependency vulnerabilities:
-
-1. Collect Dependabot alerts from GitHub repositories.
-2. Persist and track alert changes.
-3. Queue security analysis jobs.
-4. Analyze vulnerabilities using configurable AI providers.
-5. Generate structured remediation plans.
-6. Prepare an isolated workspace for repository changes.
-7. Apply and validate remediation changes.
-8. Publish a pull request for human review.
-
-The long-term goal is autonomous remediation across all vulnerability severity levels, including CRITICAL.
-
-Human approval remains required for merging pull requests. The agent will never approve or merge its own pull requests.
-
-## Architecture
-
-The project uses a modular, event-driven architecture built with NestJS and TypeScript.
-
-### Main components
-
-| Component               | Responsibility                                                                     |
-| ----------------------- | ---------------------------------------------------------------------------------- |
-| GitHub integration      | Authenticate as a GitHub App, discover repositories, and collect Dependabot alerts |
-| Synchronization         | Reconcile repository alerts and persist changes                                    |
-| PostgreSQL              | Source of truth for alerts, analysis state, and workflow data                      |
-| Transactional outbox    | Reliably publish domain events after database transactions                         |
-| BullMQ / Redis          | Queue and distribute asynchronous analysis jobs                                    |
-| AI provider layer       | Provide a provider-independent interface for LLM integrations                      |
-| LangGraph               | Orchestrate security analysis and remediation planning workflows                   |
-| PostgreSQL checkpointer | Persist workflow checkpoints and support recovery                                  |
-| Remediation workspace   | Create and validate isolated repository workspaces                                 |
-| Archive extractor       | Safely validate and extract GitHub repository archives                             |
-| Docker executor         | Run allowlisted validation commands in isolated containers                         |
-
-### Technology stack
-
-- Node.js 22
-- TypeScript
-- NestJS 10
-- PostgreSQL 16
-- Prisma 6
-- Redis 7
-- BullMQ 5
-- LangGraph.js
-- LangChain.js
-- Zod 4
-- Docker
-
-## AI providers
-
-The AI integration is provider-independent and currently supports:
-
-- OpenAI
-- Anthropic
-- Google Gemini
-
-Provider selection is controlled through environment variables.
-
-Default models:
-
-| Provider  | Default model              |
-| --------- | -------------------------- |
-| OpenAI    | `gpt-4.1-mini`             |
-| Anthropic | `claude-sonnet-4-20250514` |
-| Google    | `gemini-2.5-flash`         |
-
-Each provider can have its own model configuration. The selected provider can also use the generic `AI_MODEL` override.
-
-AI-generated content is treated as untrusted input. Structured outputs are validated before they are used by application workflows.
-
-## Security design
-
-Security is a core architectural requirement.
-
-### AI execution boundaries
-
-- AI-generated plans are validated against strict schemas.
-- The model does not receive unrestricted shell execution.
-- Validation commands are explicitly allowlisted.
-- Repository paths are validated before file operations.
-- Credentials and application secrets are not mounted into remediation containers.
-
-### Docker isolation
-
-Remediation commands execute inside constrained Docker containers with:
-
-- Network access disabled.
-- Read-only container filesystem.
-- Writable repository workspace only.
-- Temporary filesystem mounted for `/tmp`.
-- Non-root execution using the host process UID/GID.
-- Linux capabilities dropped.
-- `no-new-privileges` enabled.
-- CPU, memory, process-count, and execution-time limits.
-
-### Archive extraction safeguards
-
-GitHub repository archives are validated before extraction.
-
-Current limits include:
-
-| Safeguard                  |  Limit |
-| -------------------------- | -----: |
-| Compressed archive         | 100 MB |
-| Total decompressed archive | 600 MB |
-| Expanded regular-file data | 500 MB |
-| Archive entries            | 20,000 |
-| Directory depth            |     32 |
-| Decompression ratio        |  200:1 |
-| Metadata entry size        |   1 MB |
-
-Symbolic links, hard links, and unsupported special archive entries are rejected.
-
-### Reliability
-
-- PostgreSQL is the source of truth.
-- Transactional outbox delivery uses at-least-once semantics.
-- Queue consumers are designed for idempotent processing.
-- Database leases protect concurrent processing.
-- Analysis state can be recovered after worker interruption.
-- LangGraph checkpoints preserve workflow progress.
-
-## Prerequisites
-
-Install the following tools:
-
-- Node.js 22
-- npm
-- Docker Engine or Docker Desktop
-- Git
-- A GitHub App
-- An API key for at least one supported AI provider
-
-## Getting started
-
-### 1. Clone the repository
+Requer Python 3.11 ou mais novo.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/dependabot-ai-agent.git
-cd dependabot-ai-agent
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e . "langgraph-cli[inmem]" pytest
+cp .env.example .env        # preencha as chaves
+pytest                      # testes (sem chamar API)
 ```
 
-### 2. Install dependencies
+## Comandos
+
+Tudo passa pelo `main.py`:
 
 ```bash
-npm install
+python3 main.py                          # roda o agente em todos os repos da conta
+python3 main.py fix seu-usuario/seu-repo # só nos repos informados
+python3 main.py repos                    # lista os repos que seriam monitorados
+python3 main.py test-email               # testa o envio de email
+python3 main.py --help
 ```
 
-### 3. Configure environment variables
+Também dá para rodar e inspecionar um repo pelo LangGraph Studio: `langgraph dev` → grafo `dependabot_fixer` → input `{"repo": "seu-usuario/seu-repo"}`.
 
-Copy `.env.example` to `.env` and configure your values.
+## Estrutura
 
-```env
-# Application
-NODE_ENV=development
-
-# PostgreSQL
-POSTGRES_PASSWORD=replace_with_a_strong_password
-DATABASE_URL=postgresql://dependabot:replace_with_a_strong_password@localhost:5432/dependabot_agent
-DIRECT_URL=postgresql://dependabot:replace_with_a_strong_password@localhost:5432/dependabot_agent
-SHADOW_DATABASE_URL=postgresql://dependabot:replace_with_a_strong_password@localhost:5432/dependabot_shadow
-
-# Test database
-TEST_DATABASE_URL=postgresql://dependabot:replace_with_a_strong_password@localhost:5432/dependabot_agent_test
-
-# Redis
-REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
-REDIS_PASSWORD=replace_with_another_strong_password
-
-# GitHub App
-GITHUB_APP_ID=your_github_app_id
-GITHUB_INSTALLATION_ID=your_github_installation_id
-GITHUB_PRIVATE_KEY_PATH=/absolute/path/to/your/private-key.pem
-
-# AI provider
-AI_PROVIDER=openai
-AI_TEMPERATURE=0.2
-
-OPENAI_API_KEY=
-ANTHROPIC_API_KEY=
-GOOGLE_API_KEY=
-
-# Optional model overrides
-# AI_MODEL=
-# OPENAI_MODEL=
-# ANTHROPIC_MODEL=
-# GOOGLE_MODEL=
-
-# Optional worker configuration
-OUTBOX_POLL_INTERVAL_MS=5000
-ANALYSIS_RECOVERY_INTERVAL_MS=15000
-
-# Optional remediation configuration
-REMEDIATION_WORKSPACE_ROOT=
-REMEDIATION_DOCKER_IMAGE=dependabot-remediation-node:22
-REMEDIATION_EXECUTION_TIMEOUT_MS=600000
-REMEDIATION_DOCKER_CONTROL_TIMEOUT_MS=15000
-REMEDIATION_MAX_OUTPUT_LENGTH=65536
-REMEDIATION_MEMORY=1g
-REMEDIATION_MEMORY_SWAP=1g
-REMEDIATION_CPUS=1
-REMEDIATION_PIDS_LIMIT=128
-REMEDIATION_TMP_SIZE_MB=128
+```
+main.py                         # ponto de entrada (CLI)
+src/dependabot_fixer/
+├── graph.py                    # grafo LangGraph: fetch → prepare → fixer ⇄ tools → verify (→ escalate) → open_pr → notify
+├── runner.py                   # execução em vários repos + email de resumo
+├── prompts.py                  # instruções do Claude
+├── tools.py / workspace.py     # ferramentas do agente e sandbox de comandos/arquivos
+├── github_client.py / gitops.py
+├── alerts.py / repos.py / digest.py
+├── usage.py / policy.py        # custo por modelo e regra de escalada
+├── notify.py / config.py / state.py
+scripts/setup_github_actions.sh # configura secrets/variables do Actions a partir do .env
+.github/workflows/dependabot-fixer.yml
 ```
 
-Replace all example credentials and paths with your own values. Never commit `.env`, private keys, or API credentials.
+## Detalhes
 
-The PostgreSQL and Redis services use the `POSTGRES_PASSWORD` and `REDIS_PASSWORD` variables from the environment.
+### Como funciona
 
-### 4. Start infrastructure
+O `main.py` lista todos os repositórios da conta do token (ignora arquivados, forks e os de `EXCLUDE_REPOS`). Para cada um, roda o grafo abaixo e, no fim, manda **um único email de resumo**: PRs novos para aprovar, PRs ainda aguardando você, o que não deu para corrigir, erros e repos com alertas desativados. Se não houver nada pendente, não manda email.
+
+Por repositório:
+
+1. `fetch_alerts`: lê os alertas abertos via API. Se já existe PR do agente aberto, só te lembra por email.
+2. `prepare_repo`: clona o repo e cria o branch `ai/dependabot-fix-<data>`.
+3. `fixer` ⇄ `tools`: o Claude lê manifestos, atualiza versões e regenera lockfiles (máx. 40 passos).
+4. `verify`: confere se houve mudança e roda o `TEST_COMMAND`, se configurado.
+5. `escalate` (só se preciso): se o Sonnet não mudou nada ou os testes falharam, o clone é restaurado e o Opus tenta de novo, recebendo o resumo da primeira tentativa.
+6. `open_pr`: commit, push e PR com tabela de alertas, resumo, modelo usado, custo estimado e resultado dos testes. Se os testes falharem, o PR abre como **draft**.
+7. `notify`: email individual só quando o grafo roda sozinho (ex.: pelo Studio). Pelo `main.py`, tudo vai no email de resumo.
+
+Nada é mergeado automaticamente: o merge é sempre você quem faz.
+
+### Modelos e custo
+
+- **1ª tentativa:** `MODEL_NAME` (padrão `claude-sonnet-5-5`), o melhor custo-benefício para a maioria das correções.
+- **2ª tentativa:** `ESCALATION_MODEL` (padrão `claude-opus-5-5`), só quando a primeira não corrige ou quebra os testes. Use `ESCALATION_MODEL=none` para desativar.
+- **Prompt caching:** cada chamada marca o cache, e a seguinte lê o prompt do sistema, as ferramentas e o histórico do loop a 1/20 do preço normal de entrada.
+- O log, cada PR e o email de resumo mostram o custo estimado e quanto da entrada veio do cache. A tabela de preços fica em `src/dependabot_fixer/usage.py`.
+
+### 1. Token do GitHub
+
+GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.
+Em *Repository access* escolha **All repositories**, para que repositórios criados depois também sejam monitorados, e dê as permissões:
+
+| Permissão | Acesso |
+|---|---|
+| Contents | Read and write |
+| Pull requests | Read and write |
+| Dependabot alerts | Read-only |
+| Metadata | Read-only |
+
+Os alertas do Dependabot precisam estar ativados em cada repo (Settings → Code security). Os repositórios que estiverem com eles desativados aparecem listados no email de resumo. Para ativar em todos de uma vez: Settings da conta → Code security → *Dependabot alerts* → Enable all.
+
+Um token fine-grained só enxerga **um dono**: sua conta pessoal **ou** uma organização. Para monitorar repos de uma organização também, rode o agente com um segundo token criado para ela (ou use um token classic com escopos `repo` e `security_events`, que tem acesso mais amplo).
+
+### 2. Email
+
+Com Gmail: ative a verificação em 2 etapas e crie uma **senha de app** (Conta Google → Segurança → Senhas de app). Use-a em `SMTP_PASSWORD`.
+Com AWS SES: use o endpoint SMTP da região (ex.: `email-smtp.us-east-1.amazonaws.com`, porta 587) e as credenciais SMTP do SES.
+
+### 3. Rodar
 
 ```bash
-docker compose up -d
+python3 main.py test-email                     # 1º: confirma o email
+python3 main.py repos                          # 2º: confere quais repos entram
+python3 main.py                                # todos os repos da conta
+python3 main.py fix seu-usuario/seu-repo       # só um
 ```
 
-Check service status:
+A máquina precisa ter as ferramentas do projeto alvo (`node`/`npm`, `pip` etc.) para regenerar lockfiles.
 
-```bash
-docker compose ps
-```
+### 4. Agendar (GitHub Actions)
 
-### 5. Apply database migrations
+Suba este projeto num repositório próprio. O workflow `.github/workflows/dependabot-fixer.yml` roda de segunda a sexta às 06:17 (horário da Bahia) e também manualmente (Actions → Run workflow).
 
-```bash
-npx prisma migrate deploy
-```
+Jeito rápido: `./scripts/setup_github_actions.sh ktekdesign/dependabot-ai-agent` lê o `.env` e cria tudo abaixo via `gh` CLI.
 
-Ensure the database URLs and migration environment are configured correctly before running migrations.
+Ou configure manualmente em Settings → Secrets and variables → Actions:
 
-### 6. Build the remediation Docker image
+- **Secrets:** `FIXER_GITHUB_TOKEN`, `ANTHROPIC_API_KEY`, `SMTP_USER`, `SMTP_PASSWORD`
+- **Variables:** `EMAIL_TO`, `SMTP_HOST`, `SMTP_PORT` e, opcionalmente, `REPOS` (vazio = todos), `EXCLUDE_REPOS`, `INCLUDE_FORKS`, `REPO_AFFILIATION`, `MIN_SEVERITY`, `TEST_COMMAND`, `MODEL_NAME`, `ESCALATION_MODEL`
 
-```bash
-docker build -f Dockerfile.remediation -t dependabot-remediation-node:22 .
-```
+O Claude só é chamado para repositórios que têm alertas abertos, então repos limpos não geram custo de API.
 
-### 7. Build the application
+O runner do Actions é descartável, e isso também isola os comandos que o agente executa.
 
-```bash
-npm run build
-```
+### Segurança
 
-### 8. Synchronize GitHub repositories and alerts
-
-```bash
-npm run sync:github
-```
-
-This command builds the application and runs the GitHub synchronization script.
-
-## Development commands
-
-| Command                   | Description                                |
-| ------------------------- | ------------------------------------------ |
-| `npm run start`           | Start the application                      |
-| `npm run start:dev`       | Start in watch mode                        |
-| `npm run build`           | Build the application                      |
-| `npm test -- --runInBand` | Run unit tests located in `src/`           |
-| `npm run test:cov`        | Run tests with coverage                    |
-| `npm run test:e2e`        | Run integration tests located in `test/`   |
-| `npm run lint`            | Run ESLint with automatic fixes            |
-| `npm run format`          | Format TypeScript source and test files    |
-| `npm run sync:github`     | Synchronize GitHub repositories and alerts |
-
-Docker integration tests can be enabled with:
-
-```bash
-RUN_DOCKER_INTEGRATION=true npm test -- --runInBand
-```
-
-## GitHub App permissions
-
-The current integration uses a GitHub App with read-only access to:
-
-- Dependabot alerts
-- Repository metadata
-
-Additional permissions will be required as the project evolves:
-
-- Repository contents: read access for archive and file retrieval.
-- Repository contents: write access for remediation commits.
-- Pull requests: read and write access for pull request publishing.
-
-Grant only the permissions required by each implementation stage.
-
-## Project roadmap
-
-- [x] GitHub App authentication
-- [x] Repository discovery and Dependabot alert collection
-- [x] Alert persistence and reconciliation
-- [x] Transactional outbox
-- [x] BullMQ asynchronous processing
-- [x] AI provider abstraction
-- [x] LangGraph security analysis workflow
-- [x] Structured remediation plan generation
-- [x] Remediation risk policy
-- [x] PostgreSQL workflow checkpointing
-- [x] Secure archive validation and extraction
-- [x] Docker-based isolated execution infrastructure
-- [ ] Complete end-to-end remediation orchestration
-- [ ] Apply validated dependency changes
-- [ ] Automated remediation validation pipeline
-- [ ] GitHub pull request publishing
-- [ ] Production deployment and operational observability
-
-## Contributing
-
-Contributions, bug reports, and architectural discussions are welcome.
-
-Before submitting changes:
-
-1. Build the project.
-2. Run the relevant test suites.
-3. Verify that no credentials or private keys are included.
-4. Review changes for security and isolation regressions.
-
-## License
-
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+- O agente só roda comandos de uma lista permitida (npm, pip, poetry, cargo...), sem shell, sem `npx`/`publish`, e git só leitura.
+- Lê e escreve só dentro do clone; o diretório `.git` fica bloqueado.
+- Tokens, senhas e API keys são removidos do ambiente dos comandos. O token do GitHub vai só no header do `git clone/push` e nunca fica gravado no `.git/config`.
+- O prompt orienta `--ignore-scripts`, mas `npm test`/`TEST_COMMAND` executam código do projeto e das dependências. Por isso, rode em ambiente isolado (Actions ou container).
+- Registries privados que dependem de `NPM_TOKEN` etc. não vão funcionar, porque essas variáveis são removidas. Ajuste `SECRET_MARKERS` em `workspace.py` se precisar.

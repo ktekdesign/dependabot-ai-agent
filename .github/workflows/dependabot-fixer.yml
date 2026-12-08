@@ -1,0 +1,57 @@
+name: Dependabot AI Fixer
+
+on:
+  schedule:
+    - cron: "17 9 * * 1-5"   # seg-sex 06:17 (horário da Bahia, UTC-3)
+  workflow_dispatch:
+
+# O agente usa o PAT (FIXER_GITHUB_TOKEN); o token padrão do Actions só precisa ler este repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-fixer
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Toolchains que o agente pode precisar para regenerar lockfiles
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Instalar agente
+        run: pip install -e .
+
+      - name: Rodar agente
+        run: python main.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.FIXER_GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ vars.EMAIL_TO }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          REPOS: ${{ vars.REPOS }}                 # vazio = todos os repos da conta
+          REPO_AFFILIATION: ${{ vars.REPO_AFFILIATION }}
+          INCLUDE_FORKS: ${{ vars.INCLUDE_FORKS }}
+          EXCLUDE_REPOS: ${{ vars.EXCLUDE_REPOS }}
+          MIN_SEVERITY: ${{ vars.MIN_SEVERITY }}
+          MAX_ALERTS: ${{ vars.MAX_ALERTS }}
+          BASE_BRANCH: ${{ vars.BASE_BRANCH }}
+          TEST_COMMAND: ${{ vars.TEST_COMMAND }}
+          MODEL_NAME: ${{ vars.MODEL_NAME }}
+          ESCALATION_MODEL: ${{ vars.ESCALATION_MODEL }}
+          NOTIFY_WHEN_CLEAN: ${{ vars.NOTIFY_WHEN_CLEAN }}
