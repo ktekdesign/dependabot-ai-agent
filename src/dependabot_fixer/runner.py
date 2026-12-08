@@ -2,6 +2,7 @@
 
 import os
 
+from dependabot_fixer.alerts import skipped_summary
 from dependabot_fixer.config import load_settings
 from dependabot_fixer.digest import build_digest
 from dependabot_fixer.github_client import GitHub
@@ -10,7 +11,7 @@ from dependabot_fixer.repos import filter_repos
 from dependabot_fixer.usage import estimate_cost
 
 KEEP = ("status", "pr_url", "pr_number", "error", "test_ok", "agent_summary",
-        "usage", "model_name", "escalated", "skipped")
+        "usage", "model_name", "escalated", "skipped", "still_vulnerable")
 # Com escalada, são até 2 tentativas de 40 passos (fixer + tools) além dos nós fixos.
 RECURSION_LIMIT = 250
 
@@ -48,6 +49,8 @@ def run(repos: list[str] | None = None) -> int:
             extra = f" [{result.get('model_name')}" + (", escalado" if result.get("escalated") else "")
             extra += f", US$ {cost:.2f}]" if cost is not None else "]"
         print(f"- {repo}: {result['status']} {detail}".rstrip() + extra)
+        if left := skipped_summary(result.get("skipped")):
+            print("  Deixados para o Dependabot:\n" + "\n".join(f"  {line}" for line in left.splitlines()))
 
     total = sum(estimate_cost(r.get("usage")) or 0 for r in results)
     print(f"Custo estimado do Claude nesta execução: US$ {total:.2f}")

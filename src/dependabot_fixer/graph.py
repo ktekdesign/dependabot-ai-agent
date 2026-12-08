@@ -22,6 +22,7 @@ from dependabot_fixer.alerts import (
     skipped_summary,
 )
 from dependabot_fixer.config import load_settings
+from dependabot_fixer.audit import check_npm_alerts, format_remaining
 from dependabot_fixer.github_client import AlertsUnavailable, GitHub
 from dependabot_fixer.notify import send_email
 from dependabot_fixer.policy import escalation_note, should_escalate
@@ -53,6 +54,35 @@ def guarded(fn):
 
 def _alerts(state: FixerState) -> list[Alert]:
     return [Alert(**a) for a in state.get("alerts", [])]
+
+
+def alternative_section(alerts: list[Alert]) -> str:
+    """No PR: quais PRs major do Dependabot este PR substitui."""
+    prs = {a.dependabot_major_pr["url"]: a.dependabot_major_pr
+           for a in alerts if a.dependabot_major_pr}
+    if not prs:
+        return ""
+    lines = ["Para alguns alertas, o Dependabot propõe uma atualização **major**. "
+             "Este PR tenta resolvê-los sem ela:\n"]
+    for pr in prs.values():
+        lines.append(f"- {pr['url']} ({', '.join(pr['bumps'])})")
+    lines.append("\nSe a verificação com npm audit acima estiver ✅ e o build passar, "
+                 "você pode fechar o(s) PR(s) do Dependabot depois de mergear este. "
+                 "Se o resumo do agente disser que não há alternativa sem major, "
+                 "a migração fica para um PR planejado.")
+    return "\n".join(lines)
+
+
+def audit_section(state: FixerState) -> str:
+    if not state.get("audit_checked"):
+        if not any(a.get("ecosystem") == "npm" for a in state.get("alerts", [])):
+            return "Não se aplica (nenhum alerta npm)."
+        return "⚠️ Não foi possível rodar o `npm audit`; confira manualmente."
+    remaining = state.get("still_vulnerable") or []
+    if not remaining:
+        return "✅ Nenhum dos alertas tratados aparece mais no `npm audit`."
+    return ("❌ Estes alertas **continuam vulneráveis** segundo o `npm audit` "
+            "(PR em draft):\n\n" + format_remaining(remaining))
 
 
 # ---------------------------------------------------------------- nós
@@ -154,12 +184,16 @@ def verify(state: FixerState) -> dict:
     if not gitops.has_changes(workdir):
         return {"status": "no_changes", "agent_summary": summary}
 
+    # Não confia no resumo do LLM: confere no npm audit se os advisories sumiram.
+    remaining = check_npm_alerts(workdir, _alerts(state))
+
     test_ok, test_output = None, ""
     if s.test_command:
         code, test_output = run_shell(s.test_command, workdir)
         test_ok = code == 0
     return {"status": "changes_ready", "agent_summary": summary,
-            "test_ok": test_ok, "test_output": test_output}
+            "test_ok": test_ok, "test_output": test_output,
+            "still_vulnerable": remaining, "audit_checked": remaining is not None}
 
 
 @guarded
@@ -194,14 +228,18 @@ def open_pr(state: FixerState) -> dict:
         state.get("agent_summary") or "(sem resumo)",
         "## Testes",
         tests,
+        "## Verificação com npm audit",
+        audit_section(state),
         "## Arquivos alterados",
         "\n".join(f"- `{f}`" for f in files),
     ])
+    if alt := alternative_section(alerts):
+        body += "\n\n## Alternativa sem atualização major\n\n" + alt
     if left := skipped_summary(state.get("skipped")):
         body += "\n\n## Deixados para o Dependabot\n\n" + left
     pr = GitHub(s.github_token).create_pull(
         repo, head=branch, base=state["base_branch"], title=title, body=body,
-        draft=state.get("test_ok") is False,
+        draft=state.get("test_ok") is False or bool(state.get("still_vulnerable")),
     )
     return {"status": "pr_created", "pr_url": pr["html_url"], "pr_number": pr["number"]}
 

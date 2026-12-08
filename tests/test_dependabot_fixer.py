@@ -90,3 +90,17 @@ def test_scrubbed_env(monkeypatch):
     env = scrubbed_env()
     assert not {"GITHUB_TOKEN", "SMTP_PASSWORD", "ANTHROPIC_API_KEY"} & env.keys()
     assert "PATH" in env
+
+
+def test_select_prioriza_producao():
+    dev = parse_alert(_raw(1, "eslint-x", "critical"))
+    dev.scope = "development"
+    prod_low = parse_alert(_raw(2, "axios", "low"))
+    prod_high = parse_alert(_raw(3, "postcss", "high"))
+    assert [a.number for a in select_alerts([dev, prod_low, prod_high])] == [3, 2, 1]
+    assert [a.number for a in select_alerts([dev, prod_low, prod_high], max_alerts=2)] == [3, 2]
+
+
+def test_tabela_mostra_escopo():
+    a = parse_alert(_raw(1, "axios", "high"))
+    assert "| produção |" in alerts_table([a])

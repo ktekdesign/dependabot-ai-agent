@@ -9,7 +9,9 @@ O agente **complementa** o Dependabot em vez de concorrer com ele:
 - **Dependabot security updates** (gratuito) cuida das atualizações simples.
 - **O agente** cuida do que o Dependabot não resolve: conflitos no grafo de dependências ("cannot update to a non-vulnerable version"), dependências transitivas que precisam de `overrides` e atualizações major que exigem ajustes no código. Ele roda os testes, escala para um modelo mais forte se falhar e explica no PR o que revisar.
 
-Por padrão, o agente **pula alertas que já têm PR do Dependabot aberto** e **espera 24h** desde a criação do alerta, para o Dependabot tentar primeiro (`SKIP_DEPENDABOT_PRS`, `MIN_ALERT_AGE_HOURS`). Para esse fluxo funcionar, ative também *Dependabot security updates* (e, se quiser, *Grouped security updates*) em Settings → Code security.
+**Exceção importante:** se o PR do Dependabot só resolve um alerta **de produção** com uma atualização **major** (ex.: `Bump postcss and next`, ou um PR agrupado que leva o Next 15 → 16), o agente **não** pula o alerta. Alertas de dependências de desenvolvimento continuam com o Dependabot mesmo nesse caso, para não gastar com o que não vai para produção. Ele procura uma alternativa que não quebre o projeto, como um `overrides` da dependência transitiva dentro da mesma major, e confirma com `npm audit`. Se não houver alternativa segura, ele não altera nada e explica; o PR do Dependabot fica como opção para uma migração planejada.
+
+Por padrão, o agente **pula alertas que já têm PR do Dependabot aberto** (sem major) e **espera 24h** desde a criação do alerta, para o Dependabot tentar primeiro (`SKIP_DEPENDABOT_PRS`, `MIN_ALERT_AGE_HOURS`). Para esse fluxo funcionar, ative também *Dependabot security updates* (e, se quiser, *Grouped security updates*) em Settings → Code security.
 
 ## Setup
 
@@ -64,8 +66,8 @@ Por repositório:
 1. `fetch_alerts`: lê os alertas abertos via API. Se já existe PR do agente aberto, só te lembra por email. Deixa com o Dependabot os alertas que já têm PR dele ou que têm menos de 24h.
 2. `prepare_repo`: clona o repo e cria o branch `ai/dependabot-fix-<data>`.
 3. `fixer` ⇄ `tools`: o Claude lê manifestos, atualiza versões e regenera lockfiles (máx. 40 passos).
-4. `verify`: confere se houve mudança e roda o `TEST_COMMAND`, se configurado.
-5. `escalate` (só se preciso): se o Sonnet não mudou nada ou os testes falharam, o clone é restaurado e o Opus tenta de novo, recebendo o resumo da primeira tentativa.
+4. `verify`: confere se houve mudança, roda o `TEST_COMMAND` (se configurado) e, para alertas npm, roda `npm audit --package-lock-only` para confirmar, advisory por advisory (GHSA), que os alertas sumiram. O resumo do LLM não basta: se algum continuar vulnerável, o agente escala ou abre o PR como draft.
+5. `escalate` (só se preciso): se o Sonnet não mudou nada, quebrou os testes ou deixou alertas que o `npm audit` ainda acusa, o clone é restaurado e o Opus tenta de novo, recebendo o resumo e os problemas da primeira tentativa.
 6. `open_pr`: commit, push e PR com tabela de alertas, resumo, modelo usado, custo estimado e resultado dos testes. Se os testes falharem, o PR abre como **draft**.
 7. `notify`: email individual só quando o grafo roda sozinho (ex.: pelo Studio). Pelo `main.py`, tudo vai no email de resumo.
 

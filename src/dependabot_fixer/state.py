@@ -33,6 +33,8 @@ class FixerState(TypedDict, total=False):
     agent_summary: str
     test_ok: bool | None
     test_output: str
+    still_vulnerable: list   # alertas que o npm audit ainda acusa depois das mudanças
+    audit_checked: bool
     pr_url: str
     pr_number: int
     email_error: str

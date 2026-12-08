@@ -1,6 +1,6 @@
 [project]
 name = "dependabot-ai-agent"
-version = "0.4.0"
+version = "0.7.3"
 description = "Agente de IA (LangGraph + Claude) que corrige alertas do Dependabot e abre PRs para aprovação"
 requires-python = ">=3.11"
 dependencies = [

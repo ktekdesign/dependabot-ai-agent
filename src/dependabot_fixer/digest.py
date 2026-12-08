@@ -20,9 +20,12 @@ def build_digest(results: list[dict], notify_when_clean: bool = False) -> tuple[
     disabled, clean = by.get("alerts_disabled", []), by.get("no_alerts", [])
 
     def model_tag(r: dict) -> str:
-        if not r.get("escalated"):
-            return ""
-        return f", corrigido por {r.get('model_name')} após escalada"
+        tag = ""
+        if r.get("escalated"):
+            tag += f", corrigido por {r.get('model_name')} após escalada"
+        if r.get("still_vulnerable"):
+            tag += f", {len(r['still_vulnerable'])} alerta(s) AINDA VULNERÁVEL(IS) (draft)"
+        return tag
 
     sections = []
     if new:
