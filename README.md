@@ -114,7 +114,7 @@ A máquina precisa ter as ferramentas do projeto alvo (`node`/`npm`, `pip` etc.)
 
 ### 4. Agendar (GitHub Actions)
 
-Suba este projeto num repositório próprio. O workflow `.github/workflows/dependabot-fixer.yml` roda de segunda a sexta às 06:17 (horário da Bahia) e também manualmente (Actions → Run workflow).
+Suba este projeto num repositório próprio. O workflow `.github/workflows/dependabot-fixer.yml` roda uma vez por semana, toda segunda-feira às 06:17 (horário da Bahia; o cron do GitHub usa UTC: `17 9 * * 1`) e também manualmente (Actions → Run workflow).
 
 Jeito rápido: `./scripts/setup_github_actions.sh ktekdesign/dependabot-ai-agent` lê o `.env` e cria tudo abaixo via `gh` CLI.
 
