@@ -11,7 +11,9 @@ O agente **complementa** o Dependabot em vez de concorrer com ele:
 
 **Exceção importante:** se o PR do Dependabot só resolve um alerta **de produção** com uma atualização **major** (ex.: `Bump postcss and next`, ou um PR agrupado que leva o Next 15 → 16), o agente **não** pula o alerta. Alertas de dependências de desenvolvimento continuam com o Dependabot mesmo nesse caso, para não gastar com o que não vai para produção. Ele procura uma alternativa que não quebre o projeto, como um `overrides` da dependência transitiva dentro da mesma major, e confirma com `npm audit`. Se não houver alternativa segura, ele não altera nada e explica; o PR do Dependabot fica como opção para uma migração planejada.
 
-Por padrão, o agente **pula alertas que já têm PR do Dependabot aberto** (sem major) e **espera 24h** desde a criação do alerta, para o Dependabot tentar primeiro (`SKIP_DEPENDABOT_PRS`, `MIN_ALERT_AGE_HOURS`). Para esse fluxo funcionar, ative também *Dependabot security updates* (e, se quiser, *Grouped security updates*) em Settings → Code security.
+Por padrão, o agente **só trata dependências de produção**: alertas de ferramentas de desenvolvimento (ESLint, Jest, Babel...) não chegam ao site/app e ficam com o Dependabot, sem custo de IA (`INCLUDE_DEV_ALERTS=true` muda isso).
+
+Também por padrão, o agente **pula alertas que já têm PR do Dependabot aberto** (sem major) e **espera 24h** desde a criação do alerta, para o Dependabot tentar primeiro (`SKIP_DEPENDABOT_PRS`, `MIN_ALERT_AGE_HOURS`). Para esse fluxo funcionar, ative também *Dependabot security updates* (e, se quiser, *Grouped security updates*) em Settings → Code security.
 
 ## Setup
 

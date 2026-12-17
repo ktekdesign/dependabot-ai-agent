@@ -45,6 +45,7 @@ class Settings:
     exclude_repos: list[str]
     skip_dependabot_prs: bool
     min_alert_age_hours: float
+    include_dev_alerts: bool
 
 
 def load_settings() -> Settings:
@@ -72,4 +73,5 @@ def load_settings() -> Settings:
         exclude_repos=[p.strip() for p in (_env("EXCLUDE_REPOS") or "").split(",") if p.strip()],
         skip_dependabot_prs=_bool("SKIP_DEPENDABOT_PRS", True),
         min_alert_age_hours=float(_env("MIN_ALERT_AGE_HOURS", "24")),
+        include_dev_alerts=_bool("INCLUDE_DEV_ALERTS", False),
     )

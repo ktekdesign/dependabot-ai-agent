@@ -98,3 +98,35 @@ def test_digest_mostra_deixados_para_o_dependabot():
 def test_digest_so_com_dependabot_nao_envia():
     results = [{"repo": "eu/b", "status": "left_to_dependabot", "skipped": {}}]
     assert build_digest(results) is None
+
+
+def test_split_dev_alerts():
+    from dependabot_fixer.alerts import split_dev_alerts
+    prod = _alert(1, "postcss")
+    dev = _alert(2, "glob")
+    dev.scope = "development"
+    unknown = _alert(3, "x")
+    unknown.scope = None
+    keep, ignored = split_dev_alerts([prod, dev, unknown], include_dev=False)
+    assert [a.number for a in keep] == [1, 3]          # escopo desconhecido conta como produção
+    assert ignored == [{"number": 2, "package": "glob"}]
+    keep, ignored = split_dev_alerts([prod, dev], include_dev=True)
+    assert len(keep) == 2 and ignored == []
+    assert "INCLUDE_DEV_ALERTS=false" in skipped_summary({"dev": [{"number": 2, "package": "glob"}]})
+
+
+def test_digest_conta_alertas_de_dev():
+    results = [{"repo": "eu/a", "status": "pr_created", "pr_url": "u", "test_ok": True,
+                "skipped": {"dev": [{"number": 2, "package": "glob"}],
+                            "dependabot_pr": [], "too_recent": []}}]
+    _, body = build_digest(results)
+    assert "1 alerta(s) de dependências de desenvolvimento" in body
+
+
+def test_include_dev_alerts_padrao_false(monkeypatch):
+    from dependabot_fixer.config import load_settings
+    monkeypatch.setenv("GITHUB_TOKEN", "x")
+    monkeypatch.delenv("INCLUDE_DEV_ALERTS", raising=False)
+    assert load_settings().include_dev_alerts is False
+    monkeypatch.setenv("INCLUDE_DEV_ALERTS", "true")
+    assert load_settings().include_dev_alerts is True
