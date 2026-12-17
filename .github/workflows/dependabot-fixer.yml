@@ -51,6 +51,7 @@ jobs:
           MIN_SEVERITY: ${{ vars.MIN_SEVERITY }}
           SKIP_DEPENDABOT_PRS: ${{ vars.SKIP_DEPENDABOT_PRS }}
           MIN_ALERT_AGE_HOURS: ${{ vars.MIN_ALERT_AGE_HOURS }}
+          INCLUDE_DEV_ALERTS: ${{ vars.INCLUDE_DEV_ALERTS }}
           MAX_ALERTS: ${{ vars.MAX_ALERTS }}
           BASE_BRANCH: ${{ vars.BASE_BRANCH }}
           TEST_COMMAND: ${{ vars.TEST_COMMAND }}

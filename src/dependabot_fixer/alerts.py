@@ -139,6 +139,19 @@ def major_bumps(text: str) -> list[str]:
     return [f"{pkg} {f} → {t}" for pkg, f, t in bumps(text) if is_breaking(f, t)]
 
 
+def split_dev_alerts(alerts: list[Alert], include_dev: bool) -> tuple[list[Alert], list[dict]]:
+    """Separa alertas de dependências de desenvolvimento, que não chegam à produção.
+
+    Com include_dev=False (padrão), eles ficam com o Dependabot e não geram custo de IA.
+    Escopo desconhecido conta como produção, por segurança.
+    """
+    if include_dev:
+        return alerts, []
+    keep = [a for a in alerts if a.scope != "development"]
+    dev = [{"number": a.number, "package": a.package} for a in alerts if a.scope == "development"]
+    return keep, dev
+
+
 def skipped_summary(skipped: dict | None) -> str:
     """Texto curto sobre o que ficou com o Dependabot; vazio se nada foi pulado."""
     skipped = skipped or {}
@@ -147,6 +160,12 @@ def skipped_summary(skipped: dict | None) -> str:
         title = f" \"{s['pr_title']}\"" if s.get("pr_title") else ""
         lines.append(f"- #{s['number']} `{s['package']}`: PR do Dependabot já aberto{title} "
                      f"({s['pr_url']})")
+    dev = skipped.get("dev", [])
+    if dev:
+        pkgs = ", ".join(f"#{s['number']} `{s['package']}`" for s in dev[:10])
+        more = f" e mais {len(dev) - 10}" if len(dev) > 10 else ""
+        lines.append(f"- {len(dev)} alerta(s) de dependências de desenvolvimento ignorados "
+                     f"(INCLUDE_DEV_ALERTS=false): {pkgs}{more}")
     for s in skipped.get("too_recent", []):
         lines.append(f"- #{s['number']} `{s['package']}`: alerta com {s['age_hours']}h, "
                      "aguardando o Dependabot tentar primeiro")

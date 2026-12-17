@@ -20,6 +20,7 @@ from dependabot_fixer.alerts import (
     parse_alert,
     select_alerts,
     skipped_summary,
+    split_dev_alerts,
 )
 from dependabot_fixer.config import load_settings
 from dependabot_fixer.audit import check_npm_alerts, format_remaining
@@ -105,9 +106,12 @@ def fetch_alerts(state: FixerState) -> dict:
 
     # Severidade e versão corrigida primeiro; o limite MAX_ALERTS vale só para o que sobrar.
     candidates = select_alerts([parse_alert(a) for a in raw], s.min_severity, max_alerts=10_000)
+    candidates, dev_ignored = split_dev_alerts(candidates, s.include_dev_alerts)
     mine, skipped = leave_to_dependabot(
         candidates, pulls, s.min_alert_age_hours, s.skip_dependabot_prs
     )
+    skipped["dev"] = dev_ignored
+    candidates = candidates or dev_ignored  # para distinguir "sem alertas" de "deixados"
     alerts = mine[: s.max_alerts]
     if not alerts:
         status = "left_to_dependabot" if candidates else "no_alerts"
