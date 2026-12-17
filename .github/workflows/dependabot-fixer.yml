@@ -2,7 +2,7 @@ name: Dependabot AI Fixer
 
 on:
   schedule:
-    - cron: "17 9 * * 1-5"   # seg-sex 06:17 (horário da Bahia, UTC-3)
+    - cron: "17 9 * * 1"     # toda segunda-feira às 06:17 (horário da Bahia, UTC-3)
   workflow_dispatch:
 
 # O agente usa o PAT (FIXER_GITHUB_TOKEN); o token padrão do Actions só precisa ler este repo.
